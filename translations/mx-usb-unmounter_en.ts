@@ -53,6 +53,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../mainwindow.cpp" line="182"/>
+        <source>Could not verify that the device is safe to remove.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="187"/>
+        <source>The device was unmounted but could not be powered off.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../mainwindow.cpp" line="159"/>
         <source>About</source>
         <translation type="unfinished"></translation>

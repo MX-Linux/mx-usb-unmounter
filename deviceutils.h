@@ -40,8 +40,7 @@ inline DeviceData parseDeviceData(const QString &itemData)
     return data;
 }
 
-// Use the kernel parent reported by lsblk, not a prefix match in /dev.
-inline QStringList mountedVolumes(const QString &disk, const QString &json) {
+inline QJsonObject deviceTree(const QString &disk, const QString &json) {
     const auto roots = QJsonDocument::fromJson(json.toUtf8()).object().value("blockdevices").toArray();
     if (roots.size() != 1 || disk.isEmpty()) {
         return {};
@@ -52,6 +51,37 @@ inline QStringList mountedVolumes(const QString &disk, const QString &json) {
         return {};
     }
 
+    return root;
+}
+
+enum class MountState { Unknown, Mounted, Unmounted };
+
+// Check every descendant, including mapped volumes whose names need not
+// contain the disk name. A missing mount list is not proof of safe removal.
+inline MountState mountState(const QJsonObject &node) {
+    const auto points = node.value("mountpoints");
+    if (!points.isArray() || (node.contains("children") && !node.value("children").isArray())) {
+        return MountState::Unknown;
+    }
+    const auto mounts = points.toArray();
+    for (const auto &point : mounts) {
+        if (!point.isNull()) {
+            return point.toString().isEmpty() ? MountState::Unknown : MountState::Mounted;
+        }
+    }
+    const auto children = node.value("children").toArray();
+    for (const auto &child : children) {
+        const auto state = mountState(child.toObject());
+        if (state != MountState::Unmounted) {
+            return state;
+        }
+    }
+    return MountState::Unmounted;
+}
+
+// Use the kernel parent reported by lsblk, not a prefix match in /dev.
+inline QStringList mountedVolumes(const QString &disk, const QString &json) {
+    const auto root = deviceTree(disk, json);
     QStringList volumes;
     const auto addMounted = [&volumes](const QJsonObject &node) {
         const auto points = node.value("mountpoints").toArray();

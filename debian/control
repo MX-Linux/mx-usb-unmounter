@@ -12,9 +12,11 @@ Package: mx-usb-unmounter
 Architecture: any
 Depends: libglib2.0-bin,
          dbus,
+         util-linux (>= 2.37),
          mx-viewer | xdg-utils,
          ${misc:Depends},
          ${shlibs:Depends}
+Recommends: udisks2
 Description: Tray application for unmounting removable media
  A lightweight system tray utility for unmounting USB and optical drives.
  Designed for MX Linux, but may work on other systems.

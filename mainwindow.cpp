@@ -5,7 +5,6 @@
 #include <QMessageBox>
 #include <QScopedValueRollback>
 #include <QScreen>
-#include <algorithm>
 #include <QTimer>
 
 #include "about.h"
@@ -85,7 +84,7 @@ Output MainWindow::runCmd(const QString &program, const QStringList &args, bool 
         qWarning() << "Failed to start:" << program << args;
         return {-1, QString()};
     }
-    return {proc.exitCode(), proc.readAll().trimmed()};
+    return {proc.exitStatus() == QProcess::NormalExit ? proc.exitCode() : -1, proc.readAll().trimmed()};
 }
 
 void MainWindow::start()
@@ -134,7 +133,13 @@ void MainWindow::mountlistviewItemActivated(QListWidgetItem *item)
     const QString udevOutput = runCmd("udevadm", {"info", "--query=property", "/dev/" + mountDevice}).str;
     const bool powerOff = devutils::shouldPowerOff(devutils::idPathLine(udevOutput));
 
-    int exitCode = 0;
+    const auto readTree = [&]() {
+        const auto result = runCmd("lsblk", {"--json", "--output", "NAME,TYPE,PKNAME,MOUNTPOINTS",
+                                            "--", "/dev/" + mountDevice}, false);
+        return result.exitCode == 0 ? result.str : QString();
+    };
+
+    int exitCode = -1;
     auto unmountDevice = [&](const QString &device) {
         const Output res = runCmd("umount", {device});
         exitCode = res.exitCode;
@@ -151,12 +156,8 @@ void MainWindow::mountlistviewItemActivated(QListWidgetItem *item)
     if (type == "mmc") {
         unmountDevice(partitionDevice);
     } else if (type == "usb") {
-        const auto tree = runCmd("lsblk", {"--json", "--output", "NAME,TYPE,PKNAME,MOUNTPOINTS",
-                                           "--", "/dev/" + mountDevice}, false);
-        const auto volumes = devutils::mountedVolumes(mountDevice, tree.str);
-        if (tree.exitCode != 0 || !volumes.contains(partitionDevice)) {
-            exitCode = -1;
-        } else {
+        const auto volumes = devutils::mountedVolumes(mountDevice, readTree());
+        if (volumes.contains(partitionDevice)) {
             for (const auto &volume : volumes) {
                 unmountDevice(volume);
                 if (exitCode != 0) {
@@ -172,25 +173,21 @@ void MainWindow::mountlistviewItemActivated(QListWidgetItem *item)
             "gio", {"mount", "-u", "/run/user/" + QString::number(getuid()) + "/gvfs/" + mountDevice});
     }
 
-    // qDebug() << "Exit code is " << exitCode;
-    if (exitCode == 0) {
-        if (type == "usb" && powerOff) {
-            QProcess::execute("udisksctl", {"power-off", "-b", "/dev/" + mountDevice});
+    QString notificationMessage = safeToRemoveMsg;
+    if (exitCode != 0) {
+        notificationMessage = tr("Unable to unmount, device in use");
+    } else if (type == "usb" || type == "mmc") {
+        const auto state = devutils::mountState(devutils::deviceTree(mountDevice, readTree()));
+        if (state == devutils::MountState::Unknown) {
+            notificationMessage = tr("Could not verify that the device is safe to remove.");
+        } else if (state == devutils::MountState::Mounted) {
+            notificationMessage = QString("%1 %2").arg(otherPartitionsMountedMsg, model);
+        } else if (type == "usb" && powerOff
+                   && QProcess::execute("udisksctl", {"power-off", "-b", "/dev/" + mountDevice}) != 0) {
+            notificationMessage = tr("The device was unmounted but could not be powered off.");
         }
-        QString notificationMessage = safeToRemoveMsg;
-        if (type == "mmc") {
-            const QString dfOutput = runCmd("df", {"--local", "--output=source,target,size", "-H"}, false).str;
-            const QStringList dfLines = dfOutput.split('\n', Qt::SkipEmptyParts);
-            const bool hasOtherPartitions = std::any_of(dfLines.begin(), dfLines.end(),
-                [&](const QString &line) { return line.startsWith("/dev/" + mountDevice); });
-            notificationMessage
-                = hasOtherPartitions ? QString("%1 %2").arg(otherPartitionsMountedMsg, model) : safeToRemoveMsg;
-        }
-        QProcess::execute("notify-send", notifyArgs + QStringList() << notificationMessage);
-    } else {
-        const QString errorMsg = tr("Unable to unmount, device in use");
-        QProcess::execute("notify-send", {"-i", "drive-removable-media", title, errorMsg});
     }
+    QProcess::execute("notify-send", notifyArgs + QStringList() << notificationMessage);
     hide();
 }
 

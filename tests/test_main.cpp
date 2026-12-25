@@ -14,6 +14,7 @@ private slots:
     void testParseDeviceDataValid();
     void testParseDeviceDataInvalid();
     void testMountedVolumes();
+    void testMountState();
     void testIdPathLine();
     void testShouldPowerOff();
 };
@@ -72,6 +73,25 @@ void TestMxUsbUnmounter::testMountedVolumes() {
     QCOMPARE(devutils::mountedVolumes("sdb", whole), QStringList{"/dev/sdb"});
     const QString optical = R"({"blockdevices":[{"name":"sr0","type":"rom","mountpoints":["/media/DVD"]}]})";
     QCOMPARE(devutils::mountedVolumes("sr0", optical), QStringList{"/dev/sr0"});
+}
+
+void TestMxUsbUnmounter::testMountState() {
+    using devutils::MountState;
+    // After sdb1 unmounts, a filesystem under sdb2 can still be mounted as /dev/mapper/vault.
+    const QString tree = R"({"blockdevices":[{"name":"sdb","type":"disk","mountpoints":[],"children":[
+        {"name":"sdb1","mountpoints":[null]},
+        {"name":"sdb2","mountpoints":[],"children":[{"name":"vault","mountpoints":%1}]}
+    ]}]})";
+    const auto state = [&](const QString &points) {
+        return devutils::mountState(devutils::deviceTree("sdb", tree.arg(points)));
+    };
+    QCOMPARE(state(R"([null,"/media/vault"])"), MountState::Mounted);
+    QCOMPARE(state(R"(["[SWAP]"])"), MountState::Mounted);
+    QCOMPARE(state("[null]"), MountState::Unmounted);
+    QCOMPARE(state("[]"), MountState::Unmounted);
+    QCOMPARE(state("null"), MountState::Unknown);
+    QCOMPARE(devutils::mountState(devutils::deviceTree("sdb", "")), MountState::Unknown);
+    QCOMPARE(devutils::mountState(devutils::deviceTree("sdc", tree.arg("[]"))), MountState::Unknown);
 }
 
 void TestMxUsbUnmounter::testIdPathLine()
