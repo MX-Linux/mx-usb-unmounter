@@ -1,3 +1,17 @@
+mx-usb-unmounter (26.12) mx; urgency=medium
+
+  * Unmount only volumes on the selected USB drive, even when another
+    drive has a similar name.
+  * Report a USB drive or memory card as safe to remove only after
+    confirming that all volumes, including encrypted ones, are unmounted.
+  * Warn when a USB drive was unmounted but could not be powered off.
+  * Print help in the terminal with -h or --help when no graphical
+    session is available.
+  * Explain that a graphical session is required when the tray app
+    starts without a display.
+
+ -- Adrian <adrian@mxlinux.org>  Thu, 24 Dec 2026 23:51:39 -0500
+
 mx-usb-unmounter (26.07.1) mx; urgency=medium
 
   * Prevent a second device unmount request from starting while another is

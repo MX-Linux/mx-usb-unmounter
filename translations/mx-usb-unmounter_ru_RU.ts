@@ -58,7 +58,7 @@
     <message>
         <location filename="../mainwindow.cpp" line="160"/>
         <source>Help</source>
-        <translation>Помощь</translation>
+        <translation>Справка</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="161"/>
@@ -171,7 +171,7 @@
     <message>
         <location filename="../mainwindow.cpp" line="340"/>
         <source>Copyright (c) MX Linux</source>
-        <translation>Copyright (c) MX Linux</translation>
+        <translation>Авторское право (c) MX Linux</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="344"/>
