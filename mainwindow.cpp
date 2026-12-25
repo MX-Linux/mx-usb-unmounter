@@ -151,24 +151,17 @@ void MainWindow::mountlistviewItemActivated(QListWidgetItem *item)
     if (type == "mmc") {
         unmountDevice(partitionDevice);
     } else if (type == "usb") {
-        // Unmount each partition; "?*" mirrors the old shell glob so partitions with a
-        // 'p' separator (nvme0n1p1, mmcblk0p1) are matched too, not just digit-suffixed ones.
-        const QDir devDir("/dev");
-        const QStringList partitions = devDir.entryList({mountDevice + "?*"}, QDir::System | QDir::Files);
-        int aggregateExit = 0;
-        for (const QString &part : partitions) {
-            unmountDevice("/dev/" + part);
-            if (exitCode != 0) {
-                aggregateExit = exitCode; // keep the failure; don't let a later success mask it
-            }
-        }
-        exitCode = aggregateExit;
-        // Partitionless disks (some usb sticks, ereaders) have no matching partitions; also
-        // retry the whole device if any partition failed to unmount.
-        if (partitions.isEmpty() || exitCode != 0) {
-            unmountDevice("/dev/" + mountDevice);
-            if (exitCode != 0 && QProcess::execute("grep", {"-q", mountDevice, "/etc/mtab"}) != 0) {
-                exitCode = 0; // Reset exitCode if device is not in mtab
+        const auto tree = runCmd("lsblk", {"--json", "--output", "NAME,TYPE,PKNAME,MOUNTPOINTS",
+                                           "--", "/dev/" + mountDevice}, false);
+        const auto volumes = devutils::mountedVolumes(mountDevice, tree.str);
+        if (tree.exitCode != 0 || !volumes.contains(partitionDevice)) {
+            exitCode = -1;
+        } else {
+            for (const auto &volume : volumes) {
+                unmountDevice(volume);
+                if (exitCode != 0) {
+                    break;
+                }
             }
         }
     } else if (type == "cd") {

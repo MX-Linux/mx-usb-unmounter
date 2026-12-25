@@ -13,6 +13,7 @@ private slots:
     void testOutputDefault();
     void testParseDeviceDataValid();
     void testParseDeviceDataInvalid();
+    void testMountedVolumes();
     void testIdPathLine();
     void testShouldPowerOff();
 };
@@ -53,6 +54,24 @@ void TestMxUsbUnmounter::testParseDeviceDataInvalid()
     QVERIFY(!devutils::parseDeviceData(QString()).valid);                            // empty
     QVERIFY(!devutils::parseDeviceData(QStringLiteral("garbage")).valid);            // no separators
     QVERIFY(!devutils::parseDeviceData(QStringLiteral("usb;/dev/sdb1;sdb")).valid);  // only 3 fields
+}
+
+void TestMxUsbUnmounter::testMountedVolumes() {
+    // Selecting sdb must never unmount sdba1 or an unrelated mapped device.
+    const QString tree = R"({"blockdevices":[{"name":"sdb","type":"disk","mountpoints":[null],"children":[
+        {"name":"sdb1","type":"part","pkname":"sdb","mountpoints":["/media/USB","/other"]},
+        {"name":"sdba1","type":"part","pkname":"sdba","mountpoints":["/media/other"]},
+        {"name":"sdb2","type":"part","pkname":"sdb","mountpoints":[]},
+        {"name":"vault","type":"crypt","pkname":"sdb","mountpoints":["/vault"]},
+        {"name":"sdb3","type":"part","pkname":"sdb","mountpoints":["/media/second"]}
+    ]}]})";
+    QCOMPARE(devutils::mountedVolumes("sdb", tree), QStringList({"/dev/sdb1", "/dev/sdb3"}));
+    QVERIFY(devutils::mountedVolumes("sdba", tree).isEmpty());
+    QVERIFY(devutils::mountedVolumes("sdb", "invalid").isEmpty());
+    const QString whole = R"({"blockdevices":[{"name":"sdb","type":"disk","mountpoints":["/media/USB"]}]})";
+    QCOMPARE(devutils::mountedVolumes("sdb", whole), QStringList{"/dev/sdb"});
+    const QString optical = R"({"blockdevices":[{"name":"sr0","type":"rom","mountpoints":["/media/DVD"]}]})";
+    QCOMPARE(devutils::mountedVolumes("sr0", optical), QStringList{"/dev/sr0"});
 }
 
 void TestMxUsbUnmounter::testIdPathLine()

@@ -3,6 +3,9 @@
 // Pure, side-effect-free helpers extracted from MainWindow so they can be unit
 // tested without spawning subprocesses or constructing the UI.
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
@@ -35,6 +38,39 @@ inline DeviceData parseDeviceData(const QString &itemData)
     data.mountDevice = parts.at(2);
     data.model = parts.at(3);
     return data;
+}
+
+// Use the kernel parent reported by lsblk, not a prefix match in /dev.
+inline QStringList mountedVolumes(const QString &disk, const QString &json) {
+    const auto roots = QJsonDocument::fromJson(json.toUtf8()).object().value("blockdevices").toArray();
+    if (roots.size() != 1 || disk.isEmpty()) {
+        return {};
+    }
+    const auto root = roots.first().toObject();
+    const QString type = root.value("type").toString();
+    if (root.value("name").toString() != disk || (type != "disk" && type != "rom")) {
+        return {};
+    }
+
+    QStringList volumes;
+    const auto addMounted = [&volumes](const QJsonObject &node) {
+        const auto points = node.value("mountpoints").toArray();
+        for (const auto &point : points) {
+            if (point.toString().startsWith('/')) {
+                volumes.append("/dev/" + node.value("name").toString());
+                break;
+            }
+        }
+    };
+    addMounted(root);
+    const auto children = root.value("children").toArray();
+    for (const auto &child : children) {
+        const auto part = child.toObject();
+        if (part.value("type").toString() == "part" && part.value("pkname").toString() == disk) {
+            addMounted(part);
+        }
+    }
+    return volumes;
 }
 
 // Extract the "ID_PATH=..." line from `udevadm info --query=property` output,
